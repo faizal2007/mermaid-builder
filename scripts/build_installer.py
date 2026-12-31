@@ -311,27 +311,32 @@ def find_iscc() -> Path | None:
     return None
 
 
-def write_defines(info: dict[str, str], bundle: Path) -> Path:
+def write_defines(info: dict[str, str], bundle: Path, sign_tool: str = "") -> Path:
     """Hand the installer script the paths and the version to stamp on it."""
     WORK.mkdir(parents=True, exist_ok=True)
-    DEFINES.write_text(
-        DEFINES_TEMPLATE.format(
-            version=info["version"],
-            bundle=bundle,
-            out=DIST,
-            icon=ICON,
-        ),
-        encoding="utf-8",
+    text = DEFINES_TEMPLATE.format(
+        version=info["version"],
+        bundle=bundle,
+        out=DIST,
+        icon=ICON,
     )
+    if sign_tool:
+        # quoted: the .iss compares it against the empty string and passes the
+        # bare name to SignTool, and naming one is what makes Inno sign the
+        # uninstaller it deploys
+        text += f'#define SignToolName "{sign_tool}"\n'
+    DEFINES.write_text(text, encoding="utf-8")
     return DEFINES
 
 
-def make_installer(info: dict[str, str], bundle: Path) -> Path | None:
+def make_installer(
+    info: dict[str, str], bundle: Path, sign_tool: str = ""
+) -> Path | None:
     """Compile the setup program, or explain how to get Inno Setup."""
     iscc = find_iscc()
     if iscc is None:
         return None
-    write_defines(info, bundle)
+    write_defines(info, bundle, sign_tool)
     say(f"installer  {iscc.name} -> DiagramMaker-{info['version']}-setup.exe")
     result = run([str(iscc), str(ISCC_SCRIPT)], capture_output=True, text=True)
     if result.returncode != 0:
@@ -378,6 +383,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--zip", action="store_true", help="always write the portable zip too"
+    )
+    parser.add_argument(
+        "--sign-tool",
+        default="",
+        metavar="NAME",
+        help=(
+            "sign the setup program and the uninstaller it deploys with the Inno "
+            "sign tool NAME, as configured in Tools > Configure Sign Tools"
+        ),
     )
     return parser.parse_args(argv)
 
@@ -437,12 +451,18 @@ def main(argv: list[str] | None = None) -> int:
                 say("           binaries, or run the checks where it allows them.")
                 checks_skipped = True
 
-        setup = make_installer(info, bundle)
+        setup = make_installer(info, bundle, arguments.sign_tool)
         if setup is None:
             say(INNO_HINT)
             say(f"portable   {make_zip(info)}")
         else:
             say(f"installer  {setup}  ({setup.stat().st_size / 1_048_576:.1f} MB)")
+            if arguments.sign_tool:
+                say(f"signing    {arguments.sign_tool}")
+                say("           the setup program and its uninstaller are signed")
+            else:
+                say("signing    no sign tool named, so unins000.exe stays unsigned")
+                say("           and Smart App Control can refuse to run it")
             if arguments.zip:
                 say(f"portable   {make_zip(info)}")
         if checks_skipped:

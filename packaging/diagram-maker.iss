@@ -9,6 +9,12 @@
 ; A per-user install into %LOCALAPPDATA%\Programs needs no administrator; the
 ; "install for all users" option on the first page elevates and switches to
 ; Program Files.  {autopf} and {autoprograms} follow whichever was chosen.
+;
+; Signing is off unless SignToolName is set.  Inno attaches a signature to the
+; uninstaller it deploys only when a SignTool is named, and an unsigned
+; unins000.exe is one Smart App Control refuses to run - which leaves the app
+; installed and unremovable.  scripts/build_installer.py --sign-tool sets it; see
+; the block at the end of [Setup].
 
 #define DefinesFile AddBackslash(SourcePath) + "..\build\windows\installer_defines.iss"
 #if FileExists(DefinesFile)
@@ -27,6 +33,12 @@
 #endif
 #ifndef IconFile
   #define IconFile "icon.ico"
+#endif
+; the name of a sign tool, as configured in Inno under Tools > Configure Sign
+; Tools; empty means nothing is signed.  The defines file writes it as a quoted
+; string, and {#SignToolName} passes Inno the name without those quotes.
+#ifndef SignToolName
+  #define SignToolName ""
 #endif
 
 #define AppName "Diagram Maker"
@@ -66,6 +78,14 @@ SetupIconFile={#IconFile}
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
+; Signing is conditional because naming a sign tool that the compiler does not
+; know is an error, and most builds have no certificate.  With one named here,
+; Inno signs the setup program and, through SignedUninstaller, the uninstaller
+; the installation will later be removed with.
+#if SignToolName != ""
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

@@ -206,8 +206,9 @@ It takes the version from `pyproject.toml` and then works through:
 
 Flags worth knowing: `--skip-freeze` recompiles the installer around the bundle
 already in `dist\`, `--console` produces a console build when a frozen app is
-misbehaving, `--no-run` skips the two startup checks, and `--zip` also writes
-`dist\DiagramMaker-<version>-portable-x64.zip`.
+misbehaving, `--no-run` skips the two startup checks, `--zip` also writes
+`dist\DiagramMaker-<version>-portable-x64.zip`, and `--sign-tool NAME` signs the
+setup program and the uninstaller with the Inno sign tool of that name.
 
 What the installer sets up:
 
@@ -276,6 +277,25 @@ carries its signature too:
 signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\Diagram Maker\Diagram Maker.exe"
 # then build the installer
 ```
+
+The uninstaller is the part that bites later, because signing the application
+says nothing about it: Inno attaches a signature to `unins000.exe` only when a
+sign tool is named, so an unsigned build installs and then cannot be removed.
+Smart App Control refuses the uninstaller, and going through Apps and features
+launches the same file. Name a sign tool - configured once in Inno under
+Tools > Configure Sign Tools - and the build emits `SignTool` and
+`SignedUninstaller`, which covers the setup program and the uninstaller it
+writes:
+
+```powershell
+uv run python scripts/build_installer.py --skip-freeze --sign-tool signtool
+```
+
+Without one the build still compiles, and its summary says the uninstaller is
+unsigned. A self-signed certificate is not enough for Smart App Control in any
+case: it allows apps Microsoft's intelligence recognises, or ones signed with a
+certificate from a CA in the Trusted Root Program, and unknown unsigned code is
+blocked by default.
 
 ## Notes
 
