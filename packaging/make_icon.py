@@ -202,18 +202,24 @@ def _blend(
     line[offset + 3] = min(255, round(out * 255))
 
 
-def render(size: int) -> bytes:
-    """Return ``size * size`` RGBA pixels for the icon."""
+def render(size: int, *, full: bool = False) -> bytes:
+    """Return ``size * size`` RGBA pixels for the icon.
+
+    With ``full`` the gradient fills the whole square instead of a rounded
+    tile, for a 1:1 box-art image with no transparent corners.
+    """
     line = bytearray(size * 4)
     pixels = bytearray()
     paint = _ops(size)
-    tile = _rounded_box(size / 2, size / 2, size / 2, size / 2, TILE_RADIUS * size)
+    tile = None if full else _rounded_box(
+        size / 2, size / 2, size / 2, size / 2, TILE_RADIUS * size
+    )
     for y in range(size):
         line[:] = b"\0" * (size * 4)
         for x in range(size):
             centre = (x + 0.5, y + 0.5)
             # a one-pixel band around every edge is the whole anti-aliasing story
-            covered = min(max(0.5 - tile(*centre), 0.0), 1.0)
+            covered = 1.0 if full else min(max(0.5 - tile(*centre), 0.0), 1.0)
             if covered > 0.0:
                 # the tile is a vertical gradient, so it stops looking flat at 256
                 mix = y / max(size - 1, 1)
@@ -326,6 +332,12 @@ def main() -> None:
         type=Path,
         help="also write the 256 px tile as a PNG, for eyeballing",
     )
+    parser.add_argument(
+        "--box",
+        type=int,
+        metavar="SIZE",
+        help="also write a full-bleed SIZE x SIZE PNG (the Store's 1:1 box art)",
+    )
     arguments = parser.parse_args()
 
     write_ico(arguments.out)
@@ -334,6 +346,11 @@ def main() -> None:
         arguments.preview.parent.mkdir(parents=True, exist_ok=True)
         arguments.preview.write_bytes(_png(256, render(256)))
         print(f"wrote {arguments.preview}")
+    if arguments.box:
+        box = DEFAULT_OUT.parents[2] / "build" / f"box-art-{arguments.box}.png"
+        box.parent.mkdir(parents=True, exist_ok=True)
+        box.write_bytes(_png(arguments.box, render(arguments.box, full=True)))
+        print(f"wrote {box}")
 
 
 if __name__ == "__main__":
